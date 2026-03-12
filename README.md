@@ -1,6 +1,7 @@
 # Mira Intel — Infrastructure Inspection Platform
 
-AI-powered drone inspection platform. Upload drone images of infrastructure assets (wind turbines, coastal structures), run YOLO-based defect detection, and view results on an interactive map and dashboard.
+AI-powered infrastructure inspection platform for wind/coastal assets.
+Upload inspection images, run model-based defect analysis, and monitor operational sensor context (temperature, wind, sea/tidal).
 
 ---
 
@@ -11,21 +12,55 @@ AI-powered drone inspection platform. Upload drone images of infrastructure asse
 | Frontend | Next.js 14, React Query, Tailwind CSS |
 | Backend | FastAPI, SQLAlchemy, PyTorch |
 | ML | YOLOv8 (custom-trained defect detection) |
+| Sensor Sources | NOAA CO-OPS, NOAA NDBC, Open-Meteo Marine |
 | Database | SQLite (local dev) / PostgreSQL (production) |
 | Storage | Local filesystem (dev) / S3 (production) |
 | Deploy | Docker Compose + EC2 + Nginx |
 
 ---
 
+## What's New In This Iteration
+
+### Sensor and Weather Pipeline
+- Added backend sensor domain models:
+	- `sensor_reading`, `sensor_summary`, `sensor_finding`, `sensor_prediction`, `baseline_profile`, `asset_sensor_metadata`
+- Added sensor analytics service and window computation:
+	- baseline/profile + summary/finding generation via `sensor_analytics.py`
+- Added NOAA ingestion services:
+	- `noaa_coops.py` (temperature + wind)
+	- `noaa_ndbc.py` (wind/latest + range fallback logic)
+- Added sensor router with read/write/query/sync endpoints:
+	- sensor readings, metadata upsert, compute window, summaries, findings, context bundle
+	- NOAA CO-OPS sync latest/range
+	- NOAA NDBC sync latest/range
+
+### Frontend Sensor Experience
+- Added dashboard sensor page (`/sensors`) with:
+	- query controls (asset, sensor type, unit, start/end)
+	- findings and summaries panels
+	- severity legend and confidence guidance
+- Added sensor hooks and typed APIs:
+	- `frontend/lib/hooks/useSensors.ts`
+	- new sensor types in `frontend/types/sensors.ts`
+- Weather route now points to sensor flow:
+	- `frontend/app/(dashboard)/weather/page.tsx` re-uses `sensors/page`
+
+### Open-Meteo Integration (Sea/Tidal)
+- Added Open-Meteo Marine usage in sensor UI for:
+	- `sea_level`
+	- `tidal`
+- Existing NOAA temperature/wind behavior remains in place.
+
+---
+
 ## Local Development Setup
 
 ### Prerequisites
-
 - Python 3.11+
 - Node.js 20+
 - Git
 
-### 1. Clone the repo
+### 1. Clone
 
 ```bash
 git clone https://github.com/nithin-miraintel/Infrastructure_Inspection_App.git
@@ -45,20 +80,18 @@ venv\Scripts\activate           # Windows
 # Install dependencies
 pip install -r requirements.txt
 
-# Set up environment variables
-cp .env.example .env
-# Open .env and set a SECRET_KEY (any random string is fine for local dev)
+# Create .env manually (if not present)
+# Required minimum:
+# SECRET_KEY=<any-random-string>
 
-# Run the backend
+# Run API
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend will be at **http://localhost:8000**
-API docs at **http://localhost:8000/docs**
+Backend: `http://localhost:8000`  
+API docs: `http://localhost:8000/docs`
 
 ### 3. Frontend
-
-Open a new terminal:
 
 ```bash
 cd frontend
@@ -66,18 +99,18 @@ npm install
 npm run dev
 ```
 
-Frontend will be at **http://localhost:3000**
+Frontend: `http://localhost:3000`
 
-### 4. ML Models
+### 4. Model Weights
 
-The YOLO model weights are not committed to the repo (large binary files). You need to place them at:
+Place model files locally (not committed):
 
 ```
-backend/ml_models/wind_turbine/best.pt          # wind turbine defect model
-backend/ml_models/coastal/coastal_best.pt       # coastal structure defect model
+backend/ml_models/wind_turbine/best.pt
+backend/ml_models/coastal/coastal_best.pt
 ```
 
-Get these files from the team. Without them the upload/analysis flow will still work but analysis will return an error for each image.
+Without these files, upload flow works but analysis endpoints return model errors.
 
 ---
 
@@ -87,144 +120,80 @@ Get these files from the team. Without them the upload/analysis flow will still 
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///./mira_intel.db` | SQLite for local, PostgreSQL URL for prod |
-| `SECRET_KEY` | *(required)* | JWT signing secret — any random string for local dev |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `10080` | Login session length (7 days) |
-| `STORAGE_BASE_PATH` | `./storage` | Where uploaded images are saved |
+| `DATABASE_URL` | `sqlite:///./mira_intel.db` | SQLite local / PostgreSQL in prod |
+| `SECRET_KEY` | `change-me-in-production` | JWT signing key |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | Token lifetime |
+| `STORAGE_BASE_PATH` | `./storage` | Uploaded file root |
+| `COOPS_STATION_ID` | `8518750` | Default NOAA CO-OPS station |
+| `COOPS_TIME_ZONE` | `gmt` | CO-OPS query timezone |
+| `COOPS_UNITS` | `metric` | CO-OPS units |
+| `COOPS_APPLICATION` | `mira_intel_mvp` | CO-OPS app id |
 
-### `frontend/.env.local` *(optional)*
+### `frontend/.env.local` (optional)
 
 | Variable | Default | Description |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | *(empty)* | Leave empty for local dev — Next.js proxies to backend automatically |
-
----
-
-## Project Structure
-
-```
-├── backend/
-│   ├── app/
-│   │   ├── core/
-│   │   │   ├── config.py       # App settings (env vars)
-│   │   │   ├── deps.py         # FastAPI dependency injection (DB, auth)
-│   │   │   └── security.py     # JWT auth helpers
-│   │   ├── models/             # SQLAlchemy database models
-│   │   │   ├── user.py
-│   │   │   ├── asset.py        # Infrastructure assets (turbines, structures)
-│   │   │   ├── inspection.py   # Inspection records
-│   │   │   ├── image.py        # Uploaded drone images
-│   │   │   └── detection.py    # YOLO detections per image
-│   │   ├── routers/            # API route handlers
-│   │   │   ├── auth.py         # Login / register
-│   │   │   ├── assets.py       # CRUD for assets
-│   │   │   ├── inspections.py  # CRUD for inspections
-│   │   │   ├── images.py       # Image upload endpoint
-│   │   │   ├── analysis.py     # Trigger YOLO inference
-│   │   │   └── dashboard.py    # Overview stats
-│   │   ├── schemas/            # Pydantic request/response models
-│   │   └── services/
-│   │       ├── wind_turbine_service.py   # YOLO inference for wind turbines
-│   │       ├── coastal_service.py        # YOLO inference for coastal structures
-│   │       └── model_router.py           # Routes to correct service by asset type
-│   ├── ml_models/              # YOLO weights go here (not committed)
-│   │   ├── wind_turbine/
-│   │   │   └── best.pt
-│   │   └── coastal/
-│   │       └── coastal_best.pt
-│   ├── storage/                # Uploaded images saved here locally (not committed)
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── .env.example
-│
-├── frontend/
-│   ├── app/                    # Next.js App Router
-│   │   ├── (dashboard)/        # Authenticated pages
-│   │   │   ├── dashboard/      # Overview stats
-│   │   │   ├── assets/         # Asset list + detail pages
-│   │   │   ├── inspections/    # Inspection list + detail pages
-│   │   │   ├── upload/         # Upload images + trigger analysis
-│   │   │   ├── map/            # Interactive Leaflet map
-│   │   │   ├── reports/
-│   │   │   └── digital-twin/   # 3D viewer, heatmap, compare
-│   │   └── login/
-│   ├── components/
-│   │   ├── layout/             # Sidebar, top nav
-│   │   └── ui/                 # Shared UI components
-│   ├── lib/
-│   │   ├── api.ts              # All API calls (axios)
-│   │   └── auth.ts             # Token storage helpers
-│   ├── types/                  # TypeScript types
-│   ├── Dockerfile
-│   └── next.config.js
-│
-├── nginx/
-│   └── nginx.conf              # Reverse proxy: /api/ → backend, / → frontend
-│
-├── docker-compose.yml          # Production
-└── docker-compose.dev.yml      # Local dev with hot reload
-```
+| `NEXT_PUBLIC_API_URL` | *(empty)* | Keep empty for local proxy mode |
 
 ---
 
 ## Key API Endpoints
 
-All endpoints are under `/api/v1/`. Full interactive docs at `http://localhost:8000/docs`.
+Base: `/api/v1`
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/auth/login` | Get JWT token |
-| `GET` | `/assets` | List all assets |
-| `POST` | `/assets` | Create asset |
-| `GET` | `/inspections` | List inspections |
-| `POST` | `/inspections` | Create inspection |
-| `POST` | `/inspections/{id}/images/upload` | Upload images (multipart, up to 500MB) |
-| `POST` | `/images/{id}/analyze` | Run YOLO inference on one image |
-| `GET` | `/images/{id}/detections` | Get detection results |
-| `GET` | `/dashboard/overview` | Stats for dashboard |
+### Core Platform
+- `POST /auth/login`
+- `GET /assets`
+- `POST /assets`
+- `GET /inspections`
+- `POST /inspections`
+- `POST /inspections/{id}/images/upload`
+- `POST /images/{id}/analyze`
+- `GET /images/{id}/detections`
+- `GET /dashboard/overview`
+
+### Sensor/Weather
+- `POST /sensors/readings`
+- `POST /sensors/readings/batch`
+- `GET /sensors/readings`
+- `PUT /sensors/asset_sensor_metadata`
+- `POST /sensors/baseline_profiles/compute`
+- `POST /sensors/noaa_coops/sync/latest`
+- `POST /sensors/noaa_coops/sync/range`
+- `POST /sensors/noaa_ndbc/sync/latest`
+- `POST /sensors/noaa_ndbc/sync/range`
+- `POST /sensors/compute/window`
+- `GET /sensors/summaries`
+- `GET /sensors/findings`
+- `GET /sensors/context_bundle`
 
 ---
 
-## Upload Flow
+## Important Routes
 
-The upload page does the following in sequence:
-
-1. Creates a new inspection record
-2. Uploads images in **batches of 5** (to avoid large request bodies)
-3. For each uploaded image, calls `/analyze` one by one
-4. Shows results when all images are done
-
-Analysis can be slow on CPU (~5–15 sec per image). This is expected — the YOLO models run on CPU on the current server.
-
----
-
-## Running with Docker (optional for local dev)
-
-```bash
-# Copy and fill in env file
-cp backend/.env.example backend/.env
-
-# Build and start all services
-docker compose -f docker-compose.dev.yml up --build
-```
-
-App at **http://localhost:80**
+Frontend app router paths:
+- `/dashboard`
+- `/assets`
+- `/assets/[id]`
+- `/inspections`
+- `/upload`
+- `/map`
+- `/digital-twin/*`
+- `/sensors`
+- `/weather` (currently shares sensors flow)
 
 ---
 
 ## Common Issues
 
-**`Model not found` error on analysis**
-→ Place `.pt` files in `backend/ml_models/` as described above.
+**Model not found during analysis**  
+Place `.pt` files in `backend/ml_models/`.
 
-**Port 8000 or 3000 already in use**
-→ `lsof -i :8000` (Mac/Linux) or check Task Manager (Windows), kill the process.
+**Port 3000/8000 in use**  
+Kill existing processes, then restart frontend/backend.
 
-**`ModuleNotFoundError` on backend start**
-→ Make sure your virtual environment is activated (`source venv/bin/activate`).
+**Frontend network errors**  
+Ensure backend is running on `:8000` and frontend on `:3000`.
 
-**Frontend shows "Network Error" on all API calls**
-→ Make sure the backend is running on port 8000. The frontend proxies `/api/` to `http://localhost:8000`.
-
-**Database errors on first run**
-→ The backend auto-creates tables on startup via SQLAlchemy. If you see schema errors, delete `backend/mira_intel.db` and restart.
+**First-run DB issues**  
+Delete `backend/mira_intel.db` and restart API to recreate schema.

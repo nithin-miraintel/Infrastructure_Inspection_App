@@ -37,7 +37,10 @@ export interface Inspection {
 }
 
 export interface BoundingBox {
-  x1: number; y1: number; x2: number; y2: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
 export interface Detection {
@@ -77,7 +80,13 @@ export interface DashboardOverview {
   total_images: number;
   total_detections: number;
   assets_by_type: Record<string, number>;
-  recent_inspections: Array<{id: string; name: string; asset_id: string; status: string; created_at: string}>;
+  recent_inspections: Array<{
+    id: string;
+    name: string;
+    asset_id: string;
+    status: string;
+    created_at: string;
+  }>;
 }
 
 export interface AuthToken {
@@ -88,3 +97,5 @@ export interface AuthToken {
   full_name?: string;
   role: UserRole;
 }
+
+export * from './sensors';

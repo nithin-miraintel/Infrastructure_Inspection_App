@@ -29,3 +29,11 @@ from app.models.v1_analytics_reason import V1AnalyticsReason
 # User Management Layer
 from app.models.user import User
 from app.models.audit_log import AuditLog
+
+# Sensor Pipeline (Schema Tables)
+from app.models.sensor_reading import SensorReading
+from app.models.sensor_finding import SensorFinding
+from app.models.sensor_summary import SensorSummary
+from app.models.sensor_prediction import SensorPrediction
+from app.models.asset_sensor_metadata import AssetSensorMetadata
+from app.models.baseline_profile import BaselineProfile

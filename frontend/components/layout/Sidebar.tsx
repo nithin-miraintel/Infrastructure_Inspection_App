@@ -6,6 +6,7 @@ import { memo, useCallback } from 'react';
 import {
   LayoutDashboard, Building2, ClipboardList, Upload, FileText,
   LogOut, Map, Box, GitCompareArrows, Flame, ChevronLeft, ChevronRight,
+  Thermometer,
 } from 'lucide-react';
 import { clearAuth } from '@/lib/auth';
 import { useCurrentUser } from '@/app/providers';
@@ -16,6 +17,8 @@ const NAV_ITEMS: { href: string; label: string; icon: React.ElementType }[] = [
   { href: '/assets',       label: 'Assets',      icon: Building2 },
   { href: '/map',          label: 'Map',         icon: Map },
   { href: '/inspections',  label: 'Inspections', icon: ClipboardList },
+  { href: '/sensors',      label: 'Sensors',      icon: Thermometer },
+
   { href: '/upload',       label: 'Upload',      icon: Upload },
   { href: '/reports',      label: 'Reports',     icon: FileText },
 ];
