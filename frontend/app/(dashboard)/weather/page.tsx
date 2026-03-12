@@ -1,3 +1,7 @@
 'use client';
 
-export { default } from '../sensors/page';
+import SensorsPage from '../sensors/page';
+
+const sensor_page = () => <SensorsPage />;
+
+export default sensor_page;
